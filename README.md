@@ -1,3 +1,13 @@
+> **Current reviewed MVP:** use [`staging-wallet/`](staging-wallet/). It contains
+> the signup/OTP and PIN fixes, balance locking and idempotency, Paystack recovery
+> and reconciliation, encrypted identity onboarding, and regression tests added
+> during the MVP work. Start with [its README](staging-wallet/README.md) and
+> [staging setup](staging-wallet/STAGING.md). The earlier root application is
+> retained separately; the feature descriptions below belong to that earlier app.
+>
+> Paystack staging remains in **test mode**. Configure your own secrets from the
+> example files; secret values and local test state are excluded from Git/ZIPs.
+
 <div align="center">
 
 # ZionhiltPay
