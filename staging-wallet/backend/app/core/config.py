@@ -76,8 +76,9 @@ class Settings(BaseSettings):
     OTP_MAX_ATTEMPTS: int = 5
     OTP_RESEND_COOLDOWN_SECONDS: int = 60
 
-    # --- Email (mock/console by default; swap for real SMTP in production) ---
-    EMAIL_PROVIDER: str = "console"  # console | smtp
+    # --- Email (console is development-only) ---
+    EMAIL_PROVIDER: str = "console"  # console | smtp | resend | disabled
+    RESEND_API_KEY: SecretStr = SecretStr("")
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""

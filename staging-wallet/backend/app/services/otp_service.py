@@ -4,6 +4,7 @@ OTP service — generation, channel-based delivery (email/SMS), and verification
 Delivery providers are pluggable:
   EMAIL_PROVIDER=console -> prints to server logs (default/dev, no setup needed)
   EMAIL_PROVIDER=smtp    -> sends real email via SMTP creds in .env
+  EMAIL_PROVIDER=resend  -> sends email over HTTPS (works on Render Free)
   SMS_PROVIDER=console   -> prints to server logs (default/dev, no setup needed)
   SMS_PROVIDER=termii    -> sends real SMS via Termii (good NG number coverage)
   SMS_PROVIDER=twilio    -> sends real SMS via Twilio
@@ -62,6 +63,27 @@ async def _send_smtp_email(to_email: str, subject: str, body: str) -> None:
 
 async def _deliver_email(to_email: str, code: str, purpose: str) -> None:
     subject, body = _otp_email_body(code, purpose)
+    if settings.EMAIL_PROVIDER == "resend":
+        key = settings.RESEND_API_KEY.get_secret_value()
+        if not key or not settings.EMAIL_FROM or settings.EMAIL_FROM.endswith(".local"):
+            raise RuntimeError("Resend delivery is not configured")
+        # No redirects or implicit retries: an uncertain send must fail issuance,
+        # never fall back to logs or leave a usable uncommitted challenge.
+        try:
+            async with httpx.AsyncClient(timeout=15.0, follow_redirects=False) as client:
+                response = await client.post("https://api.resend.com/emails",
+                    headers={"Authorization": f"Bearer {key}"},
+                    json={"from": settings.EMAIL_FROM, "to": [to_email],
+                          "subject": subject, "text": body})
+            if response.status_code != 200:
+                raise ValueError("Email send rejected")
+            result = response.json()
+            if not isinstance(result, dict) or not isinstance(result.get("id"), str) or not result["id"]:
+                raise ValueError("Invalid email acknowledgment")
+        except (httpx.HTTPError, ValueError):
+            # Provider bodies and HTTP errors may contain recipients, codes or keys.
+            raise RuntimeError("Email delivery failed") from None
+        return
     if settings.EMAIL_PROVIDER == "smtp":
         if not settings.SMTP_HOST:
             raise RuntimeError("SMTP delivery is not configured")

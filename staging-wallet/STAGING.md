@@ -24,10 +24,26 @@ checksum history so concurrent starts and restarts are safe.
 `APP_ENV=staging` requires debug off, a private signing key, explicit migrations,
 an HTTPS origin, a webhook signing secret, and Paystack **test mode**. Live keys
 and mock funding are rejected. The frontend displays a staging banner and uses
-same-origin API requests. OTPs cannot be printed in hosted logs. Configure SMTP
-before testing new-user registration; the free preview currently disables email
-and SMS delivery. Render free services block the usual SMTP ports. No staging user
+same-origin API requests. OTPs cannot be printed in hosted logs. Configure Resend
+HTTPS email delivery before testing new-user registration; SMS stays disabled.
+Render free services block the usual SMTP ports. No staging user
 is seeded with a fixed password.
+
+## Email OTP delivery
+
+Set `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` (a sending-only key), and
+`EMAIL_FROM` to a sender permitted by the Resend account. Supply the key securely
+through Render's Environment page, never Git or chat. The adapter uses HTTPS,
+15-second timeouts, no redirects, and no automatic retries. Rejected sends,
+timeouts, and invalid acknowledgments return a generic 503 and roll back signup;
+OTP codes never fall back to hosted logs.
+
+For an initial account-owner-only test, Resend's `onboarding@resend.dev` sender
+can send to the Resend account's own address. Sending to other recipients needs
+a verified sending domain. Verify this restriction before the live delivery test.
+Provider acceptance is not proof of inbox delivery: complete signup using the
+actual delivered code, then test login and Paystack test checkout. Keep
+`PAYSTACK_MODE=test` throughout. Do not verify the customer directly in the DB.
 
 The active Render compute plan is `free`; Neon must use its Free plan. The earlier continuous-resource proposal
 was declined and is not being applied. `deploy/render.persistent.example.yaml` is
