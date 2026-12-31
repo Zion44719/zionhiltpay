@@ -1,0 +1,1 @@
+Staging deploys the reviewed payment build under staging-wallet/ from the staging branch. The root application and the existing main-branch site are preserved. See staging-wallet/STAGING.md for deployment and operating instructions.
