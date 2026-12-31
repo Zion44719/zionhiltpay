@@ -1,8 +1,25 @@
 # --- Secrets: never commit ---
 .env
+.env.*
 backend/.env
 frontend/.env
 !*.env.example
+
+# Private operational state and identity-key recovery material
+.cache/
+.secrets/
+private-recovery/
+.test-postgres/
+releases/
+*.fernet
+*.pem
+*.key
+*.p12
+*.pfx
+*.dump
+*.sqlite
+*.sqlite3
+*.db
 
 # --- Uploaded user files (profile photos, proof-of-address images): never commit ---
 backend/uploads/
