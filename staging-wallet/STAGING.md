@@ -1,21 +1,23 @@
-# Free Paystack staging preview on Render
+# Free Paystack staging preview on Render and Neon
 
-The user selected free services only. The active Blueprint creates a **free web
-service and free Postgres**, with the payment worker running inside the web
+The user selected free services only and chose Neon for Postgres. The active
+Blueprint creates a **free Render web service**, with an external Neon database
+and the payment worker running inside the web
 process while it is awake. No separate paid worker or paid database is requested.
 This provides a stable HTTPS hostname for a preview, **not always-on staging**.
 Render sleeps free web services after 15 idle minutes; cold starts take about a
-minute. Free Postgres expires after 30 days and has no backups. Payment processing
+minute. Neon's free tier has no time limit, but has storage/compute/egress quotas
+and scales compute down when idle. Payment processing
 pauses while the service sleeps, and webhook attempts can time out during startup.
-See https://render.com/docs/free. No artificial keep-alive is configured.
+See https://render.com/docs/free and https://neon.com/pricing. No artificial keep-alive is configured.
 
 The reviewed wallet build lives under `staging-wallet/` on the repository's
 `staging` branch, alongside the unchanged root application. The root `render.yaml`
 on that branch is copied from this project's `render.staging.yaml`.
 
-The Docker web service serves both the React frontend and API, and its Postgres
-database has public connections denied. No local test balances, customers,
-passwords, or database files are uploaded. The two processes share the same
+The Docker web service serves both the React frontend and API. Neon connections
+require certificate/hostname verification and SCRAM channel binding. No local
+test balances, customers, passwords, or database files are uploaded. The application and worker share the same
 database and provider configuration; migrations use an advisory lock and a
 checksum history so concurrent starts and restarts are safe.
 
@@ -27,16 +29,27 @@ before testing new-user registration; the free preview currently disables email
 and SMS delivery. Render free services block the usual SMTP ports. No staging user
 is seeded with a fixed password.
 
-The active compute plans are both `free`. The earlier continuous-resource proposal
+The active Render compute plan is `free`; Neon must use its Free plan. The earlier continuous-resource proposal
 was declined and is not being applied. `deploy/render.persistent.example.yaml` is
 an inactive reference only; do not apply it without a new budget decision.
 
 ## Secrets and deployment
 
-The Blueprint generates a separate JWT signing key. It prompts only for the
-existing **test** `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`. The shared
+The Blueprint generates a separate JWT signing key. It prompts for the existing
+**test** `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`, plus `DATABASE_URL`
+and `SYNC_DATABASE_URL`. The shared
 worker uses those same environment values; never commit either value.
 Staging has a new database; the local test database is preserved.
+
+Use a dedicated, empty Neon staging database or branch. `SYNC_DATABASE_URL` must
+use a direct endpoint (no `-pooler` hostname), because deployment migrations hold
+a session-level advisory lock. `DATABASE_URL` may use a pooled or direct endpoint;
+the initial small preview can use the same direct URL for both. The application
+selects psycopg 3 for asynchronous Neon connections and psycopg2 for migration
+connections. It preserves `channel_binding=require`, enforces `sslmode=verify-full`,
+and supplies a local trusted CA bundle at runtime. Supply raw Neon URLs to Render;
+do not copy a local machine's expanded certificate file path into hosted settings.
+Never put either connection URL in Git or chat.
 
 Render's API can approve a reviewed Blueprint plan with `manualEnvVars` using
 `POST /v1/blueprints/{blueprintId}/approve`. Read the two provider secrets from
@@ -75,4 +88,4 @@ The web service has a database-backed readiness check that also fails if the
 shared worker stops. The worker is a managed background task while the free web
 process is awake; it is cancelled cleanly during shutdown. On wake/restart, the
 persisted references, leases and reservations support recovery. This does not
-remove Render's idle sleep or database-expiration limits.
+remove Render's idle sleep or Neon's free usage limits.

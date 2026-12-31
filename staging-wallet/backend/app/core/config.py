@@ -9,10 +9,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field, SecretStr, field_validator, model_validator
 from sqlalchemy.engine import make_url
 from urllib.parse import urlsplit
+import certifi
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     # --- App ---
     APP_NAME: str = "ZionhiltPay"
@@ -30,10 +31,23 @@ class Settings(BaseSettings):
     @field_validator("DATABASE_URL", "SYNC_DATABASE_URL", mode="before")
     @classmethod
     def database_driver(cls, value, info):
-        if isinstance(value, str) and value.startswith(("postgres://", "postgresql://")):
+        if isinstance(value, str) and value.startswith(("postgres://", "postgresql://", "postgresql+")):
             if value.startswith("postgres://"): value = "postgresql://" + value[len("postgres://"):]
+            url = make_url(value)
+            if url.host and url.host.endswith(".neon.tech"):
+                if info.field_name == "SYNC_DATABASE_URL" and "-pooler" in url.host.split(".")[0]:
+                    raise ValueError("Use a direct Neon endpoint for deployment migrations and session advisory locks")
+                driver = "postgresql+psycopg" if info.field_name == "DATABASE_URL" else "postgresql+psycopg2"
+                query = dict(url.query)
+                if query.get("sslmode", "require") not in ("require", "verify-ca", "verify-full"):
+                    raise ValueError("Neon connections require TLS")
+                query.update(sslmode="verify-full", channel_binding="require")
+                query.setdefault("sslrootcert", certifi.where())
+                return url.set(drivername=driver, query=query).render_as_string(hide_password=False)
             driver = "postgresql+asyncpg" if info.field_name == "DATABASE_URL" else "postgresql+psycopg2"
-            return make_url(value).set(drivername=driver).render_as_string(hide_password=False)
+            # Preserve explicit non-Neon driver choices used by local tooling.
+            if "+" not in url.drivername:
+                return url.set(drivername=driver).render_as_string(hide_password=False)
         return value
 
     @model_validator(mode="after")

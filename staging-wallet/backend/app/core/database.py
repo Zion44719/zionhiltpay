@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 from sqlalchemy.orm import DeclarativeBase
 
 from app.core.config import settings
+from sqlalchemy.engine import make_url
 
 engine = create_async_engine(
     settings.DATABASE_URL,
@@ -12,6 +13,7 @@ engine = create_async_engine(
     pool_pre_ping=True,
     pool_size=10,
     max_overflow=20,
+    connect_args={"prepare_threshold": None} if make_url(settings.DATABASE_URL).drivername == "postgresql+psycopg" else {},
 )
 
 AsyncSessionLocal = async_sessionmaker(

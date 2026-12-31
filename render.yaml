@@ -1,5 +1,5 @@
-# Free preview: sleeps after idle; worker runs only while the API is awake.
-# Render free Postgres expires after 30 days. No paid resources or upgrades.
+# Free Render preview with external Neon Postgres. No Render database.
+# Worker runs only while the free web service is awake. Paystack stays in test mode.
 services:
 - type: web
   name: zionhiltpay-staging-api
@@ -36,24 +36,12 @@ services:
       name: zionhiltpay-staging-api
       envVarKey: RENDER_EXTERNAL_URL
   - key: DATABASE_URL
-    fromDatabase:
-      name: zionhiltpay-staging-db
-      property: connectionString
+    sync: false
   - key: SYNC_DATABASE_URL
-    fromDatabase:
-      name: zionhiltpay-staging-db
-      property: connectionString
+    sync: false
   - key: EMAIL_PROVIDER
     value: disabled
   - key: SMS_PROVIDER
     value: disabled
   - key: PAYMENT_WORKER_IN_PROCESS
     value: 'true'
-databases:
-- name: zionhiltpay-staging-db
-  region: oregon
-  plan: free
-  databaseName: zionhiltpay_staging
-  user: zionhiltpay_staging
-  postgresMajorVersion: '18'
-  ipAllowList: []

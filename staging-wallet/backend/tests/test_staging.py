@@ -28,6 +28,45 @@ def test_staging_derives_same_origin_and_render_postgres_drivers():
     assert config.CORS_ORIGINS == ["https://staging.example.com"]
 
 
+def test_neon_urls_preserve_channel_binding_and_require_verified_tls():
+    raw = "postgresql://user:pa%40ss@ep-example.us-west-2.aws.neon.tech/staging?sslmode=require&channel_binding=require"
+    config = staging(DATABASE_URL=raw, SYNC_DATABASE_URL=raw)
+    asynchronous, synchronous = make_url(config.DATABASE_URL), make_url(config.SYNC_DATABASE_URL)
+    assert asynchronous.drivername == "postgresql+psycopg"
+    assert synchronous.drivername == "postgresql+psycopg2"
+    for url in (asynchronous, synchronous):
+        assert url.password == "pa@ss"
+        assert url.query["sslmode"] == "verify-full"
+        assert url.query["channel_binding"] == "require"
+        assert Path(url.query["sslrootcert"]).is_file()
+
+
+def test_neon_migrations_refuse_transaction_pooler_and_configuration_hides_credentials():
+    raw = "postgresql://user:private-test-password@ep-example-pooler.us-west-2.aws.neon.tech/staging"
+    with pytest.raises(ValueError) as caught:staging(SYNC_DATABASE_URL=raw)
+    assert "direct Neon endpoint" in str(caught.value)
+    assert "private-test-password" not in str(caught.value)
+    with pytest.raises(ValueError):staging(DATABASE_URL=raw+"?sslmode=disable")
+
+
+def test_psycopg_async_driver_connects_to_postgres(database):
+    import asyncio, os, sys
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy import text
+    from sqlalchemy.pool import NullPool
+    url=make_url(os.environ["TEST_DATABASE_URL"]).set(drivername="postgresql+psycopg")
+    async def run():
+        engine=create_async_engine(url,poolclass=NullPool,connect_args={"prepare_threshold":None})
+        try:
+            async with engine.connect() as connection:
+                assert (await connection.execute(text("SELECT 1"))).scalar_one()==1
+        finally:await engine.dispose()
+    if sys.platform == "win32":
+        with asyncio.Runner(loop_factory=asyncio.SelectorEventLoop) as runner:runner.run(run())
+    else:
+        asyncio.run(run())
+
+
 @pytest.mark.parametrize("overrides", [{"PAYSTACK_MODE":"live","PAYSTACK_SECRET_KEY":"sk_live_fake"},
     {"PAYSTACK_SECRET_KEY":"sk_live_fake"}, {"PAYMENT_PROVIDER":"mock"}, {"DEBUG":True},
     {"JWT_SECRET_KEY":"short"}, {"PUBLIC_ORIGIN":""}, {"PUBLIC_ORIGIN":"http://staging.example.com"},
