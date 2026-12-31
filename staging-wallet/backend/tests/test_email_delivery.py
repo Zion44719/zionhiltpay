@@ -85,7 +85,8 @@ def test_resend_rejection_rolls_back_signup(api, monkeypatch, provider_status):
     configure(monkeypatch, lambda request: httpx.Response(provider_status, json={"message":"not delivered"}))
     monkeypatch.setattr(otp_service, "_deliver_email", _deliver_email)
     response=api[0].post('/api/auth/register', json={"full_name":"Email Test", "email":"emailtest@example.com",
-        "phone_number":"+2348012345699", "password":"StrongPass123", "preferred_otp_channel":"email"})
+        "phone_number":"+2348012345699", "password":"StrongPass123", "preferred_otp_channel":"email",
+        'username':'emailtest', 'id_type':'national_id', 'id_number':'12345678901', 'consent_id_processing':True})
     assert response.status_code==503
     with Session(api[1]) as session:
         assert session.execute(select(User)).scalars().all()==[]

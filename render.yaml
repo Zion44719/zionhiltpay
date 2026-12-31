@@ -26,6 +26,10 @@ services:
     value: test
   - key: JWT_SECRET_KEY
     generateValue: true
+  - key: DATA_ENCRYPTION_KEY
+    sync: false
+  - key: IDENTITY_FINGERPRINT_KEY
+    sync: false
   - key: PAYSTACK_SECRET_KEY
     sync: false
   - key: PAYSTACK_WEBHOOK_SECRET

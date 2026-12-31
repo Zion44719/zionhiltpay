@@ -55,6 +55,28 @@ an inactive reference only; do not apply it without a new budget decision.
 
 ## Secrets and deployment
 
+Identity onboarding requires two independent persistent secrets before deploying
+this release: `DATA_ENCRYPTION_KEY` (a Fernet key generated with
+`cryptography.fernet.Fernet.generate_key()`) and `IDENTITY_FINGERPRINT_KEY`
+(at least 32 bytes of independently generated random secret text). Save both in
+the staging service environment, with the existing Resend and Paystack test keys.
+Do not reuse JWT or provider keys. Never commit or print these values.
+
+The application encrypts ID numbers with Fernet and uses a separate keyed
+fingerprint to enforce duplicate submission constraints. Missing or malformed
+keys disable new registration; existing login and wallet operations remain
+available. Keep these keys across redeployments and back them up securely apart
+from database backups. Replacing either key without a planned data migration
+can make stored IDs unreadable or invalidate duplicate detection. Key rotation
+and an identity review/verification provider are future work.
+
+Deployment migration `004_identity_onboarding.sql` adds usernames, identity
+submission/consent metadata, and database-generated internal wallet numbers.
+Legacy accounts keep their balances, have no invented identity consent, and
+receive a stable internal wallet number. These numbers are not bank accounts or
+Paystack dedicated virtual accounts. New ID submissions remain `submitted` with
+KYC level 0; OTP verification verifies the contact channel only.
+
 The Blueprint generates a separate JWT signing key. It prompts for the existing
 **test** `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`, plus `DATABASE_URL`
 and `SYNC_DATABASE_URL`. The shared

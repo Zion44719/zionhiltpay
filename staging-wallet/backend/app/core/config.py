@@ -69,6 +69,8 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     PIN_MAX_FAILED_ATTEMPTS: int = 3
     PIN_LOCK_MINUTES: int = 30
+    DATA_ENCRYPTION_KEY: SecretStr = SecretStr("")
+    IDENTITY_FINGERPRINT_KEY: SecretStr = SecretStr("")
 
     # --- OTP ---
     OTP_LENGTH: int = Field(default=6, ge=4, le=10)
@@ -96,6 +98,7 @@ class Settings(BaseSettings):
     # --- Rate limiting ---
     RATE_LIMIT_DEFAULT: str = "100/minute"
     RATE_LIMIT_AUTH: str = "10/minute"
+    RATE_LIMIT_LOOKUP: str = "20/minute"
     RATE_LIMIT_OTP: str = "5/minute"
     RATE_LIMIT_PIN: str = "10/minute"
 

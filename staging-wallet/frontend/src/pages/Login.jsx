@@ -52,8 +52,8 @@ export default function Login() {
 
       <form onSubmit={submit} className="zp-card p-6 space-y-4">
         <div>
-          <label className="zp-label">Email</label>
-          <input className="zp-input" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
+          <label className="zp-label" htmlFor="login-identifier">Email or username</label>
+          <input id="login-identifier" className="zp-input" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com or ada_lovelace" />
         </div>
         <div>
           <label className="zp-label">Password</label>

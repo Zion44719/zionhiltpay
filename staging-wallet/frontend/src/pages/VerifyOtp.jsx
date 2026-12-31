@@ -80,6 +80,7 @@ export default function VerifyOtp() {
         We sent a {String(challenge?.otp_channel || '').toUpperCase()} code to {challenge?.target}.
         {challenge?.expires_at && <> It expires at {new Date(challenge.expires_at).toLocaleTimeString()}.</>}
       </p>
+      {challenge?.account_number && <p className="text-sm text-gold-400 mb-6">Your wallet number: {challenge.account_number}. This is an internal wallet identifier.</p>}
 
       <Alert type="error">{error}</Alert>
       <Alert type="success">{info}</Alert>

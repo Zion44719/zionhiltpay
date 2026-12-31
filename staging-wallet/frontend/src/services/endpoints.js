@@ -4,6 +4,8 @@ import { postPayment } from '../utils/paymentRequest'
 const payment = (operation, payload) => postPayment(api, operation, payload, { userId: getStoredAuth()?.user_id })
 
 export const authApi = {
+  registrationOptions: () => api.get('/api/auth/registration-options'),
+  usernameAvailable: (username) => api.get('/api/auth/username-available', { params: { username } }),
   register: (payload) => api.post('/api/auth/register', payload),
   verifyOtp: (payload) => api.post('/api/auth/otp/verify', payload),
   resendOtp: (payload) => api.post('/api/auth/otp/resend', payload),

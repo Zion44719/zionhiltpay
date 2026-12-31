@@ -2,13 +2,15 @@ import math
 from datetime import datetime, timezone, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, status, Request
-from sqlalchemy import select, or_
+from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.core.config import settings
 from app.core.limiter import limiter
+from app.core.identity import validate_username, CONSENT_VERSION
+from app.core.identity_storage import protect_identity, identity_storage_available
 from app.core.security import (
     hash_password, verify_password, hash_pin,
     create_access_token, create_refresh_token, hash_refresh_token, decode_token,
@@ -30,28 +32,59 @@ from app.api.deps import get_current_user, get_client_ip
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
+@router.get('/registration-options')
+async def registration_options():
+    email = ((settings.EMAIL_PROVIDER == 'console' and settings.APP_ENV == 'development') or
+             (settings.EMAIL_PROVIDER == 'smtp' and bool(settings.SMTP_HOST)) or
+             (settings.EMAIL_PROVIDER == 'resend' and bool(settings.RESEND_API_KEY.get_secret_value())))
+    sms = ((settings.SMS_PROVIDER == 'console' and settings.APP_ENV == 'development') or
+           (settings.SMS_PROVIDER in ('termii','twilio') and bool(settings.SMS_API_KEY)))
+    return {'email': email, 'sms': sms, 'identity_submission': identity_storage_available()}
+
+
+@router.get('/username-available')
+@limiter.limit(settings.RATE_LIMIT_LOOKUP)
+async def username_available(request: Request, username: str, db: AsyncSession = Depends(get_db)):
+    try: value = validate_username(username)
+    except ValueError as exc: return {'available': False, 'reason': str(exc)}
+    taken = (await db.execute(select(User.id).where(User.username == value))).first()
+    return {'available': taken is None, 'reason': 'That username is already taken' if taken else None}
+
+
 @router.post("/register", status_code=status.HTTP_201_CREATED)
 @limiter.limit(settings.RATE_LIMIT_AUTH)
 async def register(request: Request, payload: RegisterRequest, db: AsyncSession = Depends(get_db)):
     existing = await db.execute(
-        select(User).where(or_(User.email == payload.email, User.phone_number == payload.phone_number))
+        select(User).where(or_(func.lower(User.email) == payload.email, User.phone_number == payload.phone_number,
+                              User.username == payload.username))
     )
     if existing.scalars().first():
-        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email or phone number already exists")
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with these details already exists")
+
+    number = payload.id_number.get_secret_value()
+    try:
+        encrypted, fingerprint = protect_identity(payload.id_type, number)
+    except ValueError:
+        raise HTTPException(503, 'Registration is temporarily unavailable. Please try again later.') from None
+    now = datetime.now(timezone.utc)
 
     user = User(
         full_name=payload.full_name,
+        username=payload.username,
         email=payload.email,
         phone_number=payload.phone_number,
         password_hash=hash_password(payload.password),
         preferred_otp_channel=OTPChannel(payload.preferred_otp_channel),
+        id_type=payload.id_type, id_number_enc=encrypted, id_number_hash=fingerprint,
+        id_number_last4=number[-4:], id_submitted_at=now, kyc_status='submitted',
+        identity_consent_at=now, identity_consent_version=CONSENT_VERSION,
     )
     db.add(user)
     try:
         await db.flush()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status.HTTP_409_CONFLICT, "An account with this email or phone number already exists") from None
+        raise HTTPException(status.HTTP_409_CONFLICT, "An account with these details already exists") from None
 
     # Provision the user's three ledger accounts up front.
     await get_or_create_account(db, AccountType.user_wallet, user.id)
@@ -69,11 +102,13 @@ async def register(request: Request, payload: RegisterRequest, db: AsyncSession 
     )
 
     await log_action(db, "USER_REGISTERED", actor_user_id=str(user.id), actor_role=user.role,
-                      entity_type="user", entity_id=str(user.id), ip_address=get_client_ip(request))
+                      entity_type="user", entity_id=str(user.id), ip_address=get_client_ip(request),
+                      details={'id_type': payload.id_type, 'kyc_status': 'submitted', 'consent_version': CONSENT_VERSION})
     await db.commit()
 
     return {"message": "Registration successful. Check your verification code.",
-            "user_id": str(user.id), **_challenge_response(otp)}
+            "user_id": str(user.id), 'username': user.username, 'account_number': user.account_number,
+            'kyc_status': user.kyc_status, **_challenge_response(otp)}
 
 
 def _challenge_response(otp: OTPCode) -> dict:
@@ -142,7 +177,8 @@ async def resend_otp(request: Request, payload: ResendOTPRequest, db: AsyncSessi
 @router.post("/login", response_model=TokenResponse)
 @limiter.limit(settings.RATE_LIMIT_AUTH)
 async def login(request: Request, payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == payload.email))
+    result = await db.execute(select(User).where(or_(func.lower(User.email) == payload.email,
+                                                    User.username == payload.email)))
     user = result.scalar_one_or_none()
 
     generic_error = "Invalid email or password"

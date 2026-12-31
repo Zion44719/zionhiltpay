@@ -24,6 +24,16 @@ from app.core.limiter import limiter
 from app.services import otp_service
 
 
+@pytest.fixture(autouse=True)
+def identity_storage_keys(monkeypatch):
+    from cryptography.fernet import Fernet
+    from pydantic import SecretStr
+    from app.core.config import settings
+    import secrets
+    monkeypatch.setattr(settings, 'DATA_ENCRYPTION_KEY', SecretStr(Fernet.generate_key().decode()))
+    monkeypatch.setattr(settings, 'IDENTITY_FINGERPRINT_KEY', SecretStr(secrets.token_urlsafe(48)))
+
+
 @pytest.fixture(scope="module")
 def database():
     raw_url = os.environ.get("TEST_DATABASE_URL")

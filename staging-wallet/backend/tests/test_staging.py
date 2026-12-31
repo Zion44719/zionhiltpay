@@ -142,11 +142,11 @@ def test_deploy_migrations_initialize_fresh_database_and_repeat_without_touching
             upgrade(connection,root)
             with connection.cursor() as cursor:
                 cursor.execute("SELECT count(*) FROM users");assert cursor.fetchone()[0]==0
-                cursor.execute("SELECT count(*) FROM deployment_migrations");assert cursor.fetchone()[0]==3
+                cursor.execute("SELECT count(*) FROM deployment_migrations");assert cursor.fetchone()[0]==4
                 cursor.execute("SELECT bool_and(balance=0) FROM accounts");assert cursor.fetchone()[0]
             upgrade(connection,root)
             with connection.cursor() as cursor:
-                cursor.execute("SELECT count(*) FROM deployment_migrations");assert cursor.fetchone()[0]==3
+                cursor.execute("SELECT count(*) FROM deployment_migrations");assert cursor.fetchone()[0]==4
             file=root/'migrations/003_blocked_withdrawals.sql'
             file.write_text(file.read_text()+'\n-- changed applied migration',encoding='utf-8')
             with pytest.raises(RuntimeError,match='previously applied migration changed'):

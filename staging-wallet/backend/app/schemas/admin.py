@@ -7,6 +7,11 @@ class AdminUserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     full_name: str
+    username: str | None = None
+    account_number: str
+    id_type: str | None = None
+    id_number_last4: str | None = None
+    kyc_status: str
     email: str
     phone_number: str
     role: str

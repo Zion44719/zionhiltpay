@@ -1,25 +1,55 @@
 import re
 import uuid
 from typing import Annotated, Literal
-from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict
+from pydantic import BaseModel, EmailStr, Field, field_validator, ConfigDict, SecretStr, StrictBool, ValidationInfo
+from app.core.identity import validate_username, normalize_phone, normalize_id_number
 
 Pin = Annotated[str, Field(pattern=r"^[0-9]{4,6}$")]
 
 
 class RegisterRequest(BaseModel):
-    full_name: str
+    model_config = ConfigDict(extra='forbid', hide_input_in_errors=True)
+    full_name: str = Field(min_length=2, max_length=150)
+    username: str = Field(max_length=20)
     email: EmailStr
     phone_number: str
     password: str
     preferred_otp_channel: str = "email"  # 'email' or 'sms'
+    id_type: Literal['national_id', 'drivers_license']
+    id_number: SecretStr
+    consent_id_processing: StrictBool
+
+    @field_validator('full_name')
+    @classmethod
+    def clean_name(cls, value):
+        value = ' '.join(value.split())
+        if len(value) < 2: raise ValueError('Please enter your full name')
+        return value
+
+    @field_validator('username')
+    @classmethod
+    def clean_username(cls, value): return validate_username(value)
+
+    @field_validator('email')
+    @classmethod
+    def clean_email(cls, value): return str(value).lower()
+
+    @field_validator('id_number', mode='before')
+    @classmethod
+    def clean_id(cls, value, info: ValidationInfo):
+        if not isinstance(value, str) or len(value) > 64: raise ValueError('Enter a valid ID number')
+        return normalize_id_number(info.data.get('id_type', ''), value)
+
+    @field_validator('consent_id_processing')
+    @classmethod
+    def require_consent(cls, value):
+        if value is not True: raise ValueError('Consent to identity processing is required')
+        return value
 
     @field_validator("phone_number")
     @classmethod
     def validate_phone(cls, v: str) -> str:
-        v = v.strip()
-        if not re.fullmatch(r"^\+?[0-9]{10,15}$", v):
-            raise ValueError("Phone number must be 10-15 digits, optionally starting with '+'")
-        return v
+        return normalize_phone(v)
 
     @field_validator("password")
     @classmethod
@@ -55,8 +85,13 @@ class ResendOTPRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: EmailStr
+    # Retain the existing wire field for email clients; also accept a username.
+    email: str = Field(min_length=3, max_length=255)
     password: str
+
+    @field_validator('email')
+    @classmethod
+    def normalize_identifier(cls, value): return value.strip().lower()
 
 
 class TokenResponse(BaseModel):
@@ -97,6 +132,11 @@ class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: uuid.UUID
     full_name: str
+    username: str | None = None
+    account_number: str
+    id_type: str | None = None
+    id_number_last4: str | None = None
+    kyc_status: str
     email: str
     phone_number: str
     role: str

@@ -44,6 +44,8 @@ def register(api, channel="email", suffix="one"):
         "full_name": "Test Customer", "email": f"{suffix}@example.com",
         "phone_number": "+2348012345678" if suffix == "one" else "+2348012345679", "password": "StrongPass123",
         "preferred_otp_channel": channel,
+        'username': f'customer_{suffix}', 'id_type': 'national_id',
+        'id_number': '12345678901' if suffix == 'one' else '22345678901', 'consent_id_processing': True,
     }
     response = client.post("/api/auth/register", json=payload)
     assert response.status_code == 201, response.text
@@ -294,7 +296,8 @@ def test_failed_initial_delivery_rolls_back_signup_and_allows_retry(api, monkeyp
         raise RuntimeError("provider failure")
 
     monkeypatch.setattr(otp_service, "_deliver_email", unavailable)
-    payload = {"full_name": "Customer", "email": "one@example.com", "phone_number": "+2348012345678", "password": "StrongPass123"}
+    payload = {"full_name": "Customer", "email": "one@example.com", "phone_number": "+2348012345678", "password": "StrongPass123",
+               'username':'customer_one', 'id_type':'national_id', 'id_number':'12345678901', 'consent_id_processing':True}
     assert api[0].post("/api/auth/register", json=payload).status_code == 503
     with Session(api[1]) as db:
         assert db.execute(select(User)).scalars().all() == []

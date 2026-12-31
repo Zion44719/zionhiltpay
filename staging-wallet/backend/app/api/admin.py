@@ -37,7 +37,8 @@ async def list_users(
     stmt = select(User)
     if q:
         like = f"%{q}%"
-        stmt = stmt.where((User.full_name.ilike(like)) | (User.email.ilike(like)) | (User.phone_number.ilike(like)))
+        stmt = stmt.where((User.full_name.ilike(like)) | (User.email.ilike(like)) | (User.phone_number.ilike(like)) |
+                          (User.username.ilike(like)) | (User.account_number.ilike(like)))
     stmt = stmt.order_by(User.created_at.desc()).offset((page - 1) * page_size).limit(page_size)
     result = await db.execute(stmt)
     return result.scalars().all()

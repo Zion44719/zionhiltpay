@@ -42,6 +42,12 @@ export default function Dashboard() {
         Welcome{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}
       </h1>
       <p className="text-slate-400 text-sm mb-8">Here's where things stand today.</p>
+      {profile?.account_number && <div className="zp-card p-4 mb-6 text-sm space-y-1">
+        {profile.username && <p className="text-gold-400">@{profile.username}</p>}
+        <p className="text-slate-200">Wallet number: <span className="font-mono">{profile.account_number}</span></p>
+        <p className="text-slate-400">Internal wallet identifier · Identity: {profile.kyc_status === 'submitted' ? 'Submitted — awaiting verification' : profile.kyc_status === 'verified' ? 'Verified' : 'Not verified'}</p>
+        {profile.id_number_last4 && <p className="text-slate-400">ID ending in {profile.id_number_last4}</p>}
+      </div>}
 
       <Alert type="error">{error}</Alert>
 
