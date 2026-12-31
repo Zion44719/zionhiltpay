@@ -48,6 +48,10 @@ consistency checks. It does not demonstrate positive settlement-item matching,
 a bank payout, or a bank-statement receipt. No artificial bank receipt was
 recorded. Provider settlement data will be needed for those checks.
 
+The subsequent isolated synthetic fixtures cover positive matching and receipt
+posting, as recorded in `SYNTHETIC_SETTLEMENT_VERIFICATION.md`. They do not change
+the genuine-provider and bank-evidence limits above.
+
 The free Render service's worker still pauses when the web service sleeps.
 No live keys, live transactions, withdrawals, account permission changes,
 deployment changes, or paid resources were used in this test.
