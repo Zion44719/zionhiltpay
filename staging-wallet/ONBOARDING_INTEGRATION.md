@@ -74,3 +74,7 @@ No identity is marked verified and no KYC limits are increased by this release.
 - The deployment-window application log query returned no error/critical entries.
 
 Staging URL: https://zionhiltpay-staging-api-z0e5.onrender.com/register
+
+The subsequent NGN 100 Paystack test deposit and hosted reconciliation checks
+passed. Results and settlement-coverage limits are recorded in
+`STAGING_ONBOARDING_PAYMENTS_E2E.md`.
