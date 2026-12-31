@@ -40,7 +40,11 @@ services:
   - key: SYNC_DATABASE_URL
     sync: false
   - key: EMAIL_PROVIDER
-    value: disabled
+    value: resend
+  - key: RESEND_API_KEY
+    sync: false
+  - key: EMAIL_FROM
+    value: ZionhiltPay Staging <no-reply@zionkore.site>
   - key: SMS_PROVIDER
     value: disabled
   - key: PAYMENT_WORKER_IN_PROCESS

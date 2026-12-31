@@ -38,6 +38,10 @@ through Render's Environment page, never Git or chat. The adapter uses HTTPS,
 timeouts, and invalid acknowledgments return a generic 503 and roll back signup;
 OTP codes never fall back to hosted logs.
 
+The active staging Blueprint now selects Resend and the sender
+`ZionhiltPay Staging <no-reply@zionkore.site>`. Its API key remains a manual secret.
+The domain must finish Resend verification before signup can deliver an OTP.
+
 For an initial account-owner-only test, Resend's `onboarding@resend.dev` sender
 can send to the Resend account's own address. Sending to other recipients needs
 a verified sending domain. Verify this restriction before the live delivery test.
