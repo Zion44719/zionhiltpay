@@ -1,12 +1,20 @@
-# Persistent Paystack staging on Render
+# Free Paystack staging preview on Render
+
+The user selected free services only. The active Blueprint creates a **free web
+service and free Postgres**, with the payment worker running inside the web
+process while it is awake. No separate paid worker or paid database is requested.
+This provides a stable HTTPS hostname for a preview, **not always-on staging**.
+Render sleeps free web services after 15 idle minutes; cold starts take about a
+minute. Free Postgres expires after 30 days and has no backups. Payment processing
+pauses while the service sleeps, and webhook attempts can time out during startup.
+See https://render.com/docs/free. No artificial keep-alive is configured.
 
 The reviewed wallet build lives under `staging-wallet/` on the repository's
 `staging` branch, alongside the unchanged root application. The root `render.yaml`
 on that branch is copied from this project's `render.staging.yaml`.
 
-The Blueprint creates a paid Docker web service serving both the React frontend
-and API, a paid background payment worker, and an independent paid Postgres
-database with public connections denied. No local test balances, customers,
+The Docker web service serves both the React frontend and API, and its Postgres
+database has public connections denied. No local test balances, customers,
 passwords, or database files are uploaded. The two processes share the same
 database and provider configuration; migrations use an advisory lock and a
 checksum history so concurrent starts and restarts are safe.
@@ -15,27 +23,26 @@ checksum history so concurrent starts and restarts are safe.
 an HTTPS origin, a webhook signing secret, and Paystack **test mode**. Live keys
 and mock funding are rejected. The frontend displays a staging banner and uses
 same-origin API requests. OTPs cannot be printed in hosted logs. Configure SMTP
-before testing new-user registration; SMS delivery is disabled until a real
-provider is selected. No staging user is seeded with a fixed password.
+before testing new-user registration; the free preview currently disables email
+and SMS delivery. Render free services block the usual SMTP ports. No staging user
+is seeded with a fixed password.
 
-Current minimum continuous resources (checked 2026-12-31): API $7/month,
-worker $7/month, database $6/month plus $0.30 for 1 GB storage, approximately
-$20.30/month before bandwidth, taxes and any workspace subscription. The free
-database is not used because it expires; a sleeping web service does not meet
-the persistent webhook requirement. See https://render.com/pricing.
+The active compute plans are both `free`. The earlier continuous-resource proposal
+was declined and is not being applied. `deploy/render.persistent.example.yaml` is
+an inactive reference only; do not apply it without a new budget decision.
 
 ## Secrets and deployment
 
 The Blueprint generates a separate JWT signing key. It prompts only for the
-existing **test** `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`. The worker
-references those values from the API service; never commit either value.
+existing **test** `PAYSTACK_SECRET_KEY` and `PAYSTACK_WEBHOOK_SECRET`. The shared
+worker uses those same environment values; never commit either value.
 Staging has a new database; the local test database is preserved.
 
 Render's API can approve a reviewed Blueprint plan with `manualEnvVars` using
 `POST /v1/blueprints/{blueprintId}/approve`. Read the two provider secrets from
 local protected configuration into that API request; do not paste them into chat
 or visible tool arguments. Alternatively approve in the Render Dashboard and
-configure the API and worker environments there. Deployments can fail until both
+configure the web service environment there. Deployments can fail until both
 required values are set. Changing referenced service env vars later requires a
 Blueprint sync to refresh dependent values.
 
@@ -64,7 +71,8 @@ python -m scripts.staging web
 python -m scripts.staging worker
 ```
 
-The web service has a database-backed readiness check and Render manages process
-restarts. The worker is a continuous background service, not a cron job or a
-request-bound task. A process crash is recovered through the existing persisted
-references, leases and reservations.
+The web service has a database-backed readiness check that also fails if the
+shared worker stops. The worker is a managed background task while the free web
+process is awake; it is cancelled cleanly during shutdown. On wake/restart, the
+persisted references, leases and reservations support recovery. This does not
+remove Render's idle sleep or database-expiration limits.

@@ -1,110 +1,59 @@
+# Free preview: sleeps after idle; worker runs only while the API is awake.
+# Render free Postgres expires after 30 days. No paid resources or upgrades.
 services:
-  - type: web
-    name: zionhiltpay-staging-api
-    runtime: docker
-    repo: https://github.com/Zion44719/zionhiltpay
-    branch: staging
-    region: oregon
-    rootDir: staging-wallet
-    dockerfilePath: deploy/staging.Dockerfile
-    plan: 0.5c-512mb
-    numInstances: 1
-    autoDeployTrigger: 'off'
-    healthCheckPath: /api/ready
-    preDeployCommand: python -m scripts.deploy_database
-    maxShutdownDelaySeconds: 180
-    envVars:
-      - key: APP_ENV
-        value: staging
-      - key: DEBUG
-        value: 'false'
-      - key: AUTO_CREATE_SCHEMA
-        value: 'false'
-      - key: PAYMENT_PROVIDER
-        value: paystack
-      - key: PAYSTACK_MODE
-        value: test
-      - key: JWT_SECRET_KEY
-        generateValue: true
-      - key: PAYSTACK_SECRET_KEY
-        sync: false
-      - key: PAYSTACK_WEBHOOK_SECRET
-        sync: false
-      - key: PUBLIC_ORIGIN
-        fromService:
-          type: web
-          name: zionhiltpay-staging-api
-          envVarKey: RENDER_EXTERNAL_URL
-      - key: DATABASE_URL
-        fromDatabase:
-          name: zionhiltpay-staging-db
-          property: connectionString
-      - key: SYNC_DATABASE_URL
-        fromDatabase:
-          name: zionhiltpay-staging-db
-          property: connectionString
-      - key: EMAIL_PROVIDER
-        value: smtp
-      - key: SMS_PROVIDER
-        value: disabled
-  - type: worker
-    name: zionhiltpay-staging-payments
-    runtime: docker
-    repo: https://github.com/Zion44719/zionhiltpay
-    branch: staging
-    region: oregon
-    rootDir: staging-wallet
-    dockerfilePath: deploy/staging.Dockerfile
-    dockerCommand: python -m scripts.staging worker
-    plan: 0.5c-512mb
-    numInstances: 1
-    autoDeployTrigger: 'off'
-    maxShutdownDelaySeconds: 180
-    envVars:
-      - key: APP_ENV
-        value: staging
-      - key: DEBUG
-        value: 'false'
-      - key: AUTO_CREATE_SCHEMA
-        value: 'false'
-      - key: PAYMENT_PROVIDER
-        value: paystack
-      - key: PAYSTACK_MODE
-        value: test
-      - key: JWT_SECRET_KEY
-        fromService:
-          type: web
-          name: zionhiltpay-staging-api
-          envVarKey: JWT_SECRET_KEY
-      - key: PAYSTACK_SECRET_KEY
-        fromService:
-          type: web
-          name: zionhiltpay-staging-api
-          envVarKey: PAYSTACK_SECRET_KEY
-      - key: PAYSTACK_WEBHOOK_SECRET
-        fromService:
-          type: web
-          name: zionhiltpay-staging-api
-          envVarKey: PAYSTACK_WEBHOOK_SECRET
-      - key: PUBLIC_ORIGIN
-        fromService:
-          type: web
-          name: zionhiltpay-staging-api
-          envVarKey: RENDER_EXTERNAL_URL
-      - key: DATABASE_URL
-        fromDatabase:
-          name: zionhiltpay-staging-db
-          property: connectionString
-      - key: SYNC_DATABASE_URL
-        fromDatabase:
-          name: zionhiltpay-staging-db
-          property: connectionString
+- type: web
+  name: zionhiltpay-staging-api
+  runtime: docker
+  repo: https://github.com/Zion44719/zionhiltpay
+  branch: staging
+  region: oregon
+  rootDir: staging-wallet
+  dockerfilePath: deploy/staging.Dockerfile
+  plan: free
+  numInstances: 1
+  autoDeployTrigger: 'off'
+  healthCheckPath: /api/ready
+  envVars:
+  - key: APP_ENV
+    value: staging
+  - key: DEBUG
+    value: 'false'
+  - key: AUTO_CREATE_SCHEMA
+    value: 'false'
+  - key: PAYMENT_PROVIDER
+    value: paystack
+  - key: PAYSTACK_MODE
+    value: test
+  - key: JWT_SECRET_KEY
+    generateValue: true
+  - key: PAYSTACK_SECRET_KEY
+    sync: false
+  - key: PAYSTACK_WEBHOOK_SECRET
+    sync: false
+  - key: PUBLIC_ORIGIN
+    fromService:
+      type: web
+      name: zionhiltpay-staging-api
+      envVarKey: RENDER_EXTERNAL_URL
+  - key: DATABASE_URL
+    fromDatabase:
+      name: zionhiltpay-staging-db
+      property: connectionString
+  - key: SYNC_DATABASE_URL
+    fromDatabase:
+      name: zionhiltpay-staging-db
+      property: connectionString
+  - key: EMAIL_PROVIDER
+    value: disabled
+  - key: SMS_PROVIDER
+    value: disabled
+  - key: PAYMENT_WORKER_IN_PROCESS
+    value: 'true'
 databases:
-  - name: zionhiltpay-staging-db
-    region: oregon
-    plan: 0.1c-256mb
-    databaseName: zionhiltpay_staging
-    user: zionhiltpay_staging
-    postgresMajorVersion: '18'
-    diskSizeGB: 1
-    ipAllowList: []
+- name: zionhiltpay-staging-db
+  region: oregon
+  plan: free
+  databaseName: zionhiltpay_staging
+  user: zionhiltpay_staging
+  postgresMajorVersion: '18'
+  ipAllowList: []

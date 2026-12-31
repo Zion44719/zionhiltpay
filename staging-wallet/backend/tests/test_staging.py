@@ -36,6 +36,40 @@ def test_staging_refuses_unsafe_or_live_configuration(overrides):
     with pytest.raises(ValueError):staging(**overrides).validate_payments()
 
 
+def test_shared_process_worker_is_not_a_production_mode():
+    with pytest.raises(ValueError, match="shared-process worker"):
+        staging(APP_ENV="production", PAYMENT_WORKER_IN_PROCESS=True).validate_payments()
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_free_preview_worker_lifecycle_and_readiness(database, monkeypatch, fail):
+    import asyncio
+    from fastapi.testclient import TestClient
+    from app import main
+    from app.core.config import settings
+    from scripts import payment_worker
+    from pydantic import SecretStr
+    config = dict(APP_ENV="staging", DEBUG=False, PUBLIC_ORIGIN="https://staging.example.com",
+                  AUTO_CREATE_SCHEMA=False, JWT_SECRET_KEY="private-test-key-" * 3,
+                  PAYMENT_PROVIDER="paystack", PAYSTACK_MODE="test", PAYMENT_WORKER_IN_PROCESS=True,
+                  PAYSTACK_SECRET_KEY=SecretStr("rk_test_fake"), PAYSTACK_WEBHOOK_SECRET=SecretStr("whsec_fake"))
+    for key,value in config.items():monkeypatch.setattr(settings,key,value)
+    monkeypatch.setattr(main,"engine",database[1])
+    events=[]
+    async def run(args):
+        events.append("started")
+        try:
+            if fail:raise RuntimeError("simulated worker failure")
+            await asyncio.Event().wait()
+        finally:events.append("stopped")
+    monkeypatch.setattr(payment_worker,"run",run)
+    with TestClient(main.app) as client:
+        response=client.get('/api/ready')
+        assert response.status_code==(503 if fail else 200)
+        assert events[0]=="started"
+    assert events==["started","stopped"]
+
+
 def test_deploy_migrations_initialize_fresh_database_and_repeat_without_touching_existing_history(database):
     import os
     schema = "deploy_" + uuid.uuid4().hex

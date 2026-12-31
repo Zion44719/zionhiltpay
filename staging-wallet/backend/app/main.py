@@ -6,6 +6,7 @@ import logging
 import asyncio
 import os
 from pathlib import Path
+from types import SimpleNamespace
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
@@ -47,9 +48,23 @@ async def lifespan(app: FastAPI):
         async with AsyncSessionLocal() as db:
             await validate_live_database(db)
     logger.info("Database schema verified/created.")
-    yield
-    logger.info("ZionhiltPay backend shutting down.")
-    await engine.dispose()
+    worker = None
+    if settings.PAYMENT_WORKER_IN_PROCESS:
+        from scripts.payment_worker import run as run_worker
+        worker = asyncio.create_task(run_worker(SimpleNamespace(reconcile_only=False, once=False)))
+        app.state.payment_worker = worker
+        def stopped(task):
+            if not task.cancelled() and task.exception():
+                logger.error("Embedded staging payment worker stopped; readiness will fail")
+        worker.add_done_callback(stopped)
+    try:
+        yield
+    finally:
+        if worker:
+            worker.cancel()
+            await asyncio.gather(worker, return_exceptions=True)
+        logger.info("ZionhiltPay backend shutting down.")
+        await engine.dispose()
 
 
 app = FastAPI(
@@ -111,6 +126,8 @@ async def health_check():
 
 @app.get("/api/ready", tags=["health"])
 async def readiness_check():
+    if settings.PAYMENT_WORKER_IN_PROCESS and (not getattr(app.state, "payment_worker", None) or app.state.payment_worker.done()):
+        return JSONResponse(status_code=503, content={"status": "worker_unavailable"})
     try:
         async with asyncio.timeout(2):
             async with engine.connect() as connection:

@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     PUBLIC_ORIGIN: str = ""
     AUTO_CREATE_SCHEMA: bool = True
+    PAYMENT_WORKER_IN_PROCESS: bool = False
 
     # --- Database ---
     DATABASE_URL: str = "postgresql+asyncpg://zionhilt:zionhilt@db:5432/zionhiltpay"
@@ -104,6 +105,8 @@ class Settings(BaseSettings):
     PAYMENT_RECONCILIATION_SECONDS: int = Field(default=3600, ge=60)
 
     def validate_payments(self):
+        if self.PAYMENT_WORKER_IN_PROCESS and self.APP_ENV != "staging":
+            raise ValueError("The shared-process worker is only supported in test staging")
         if self.APP_ENV in ("staging", "production") and (self.DEBUG or self.JWT_SECRET_KEY.startswith("CHANGE_ME") or len(self.JWT_SECRET_KEY) < 32):
             raise ValueError("Hosted environments require debug off and a private signing key")
         if self.APP_ENV == "staging" and (self.PAYMENT_PROVIDER != "paystack" or self.PAYSTACK_MODE != "test" or
