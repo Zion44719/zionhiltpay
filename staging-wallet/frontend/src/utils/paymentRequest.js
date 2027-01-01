@@ -6,7 +6,7 @@ export async function postPayment(client, operation, payload, {
   userId, storage = globalThis.sessionStorage, crypto = globalThis.crypto,
 } = {}) {
   if (!userId) throw new Error('Log in before making a payment.')
-  const intent = Object.fromEntries(Object.entries(payload).filter(([key]) => key !== 'pin').sort())
+  const intent = Object.fromEntries(Object.entries(payload).filter(([key]) => !['pin', 'quote_token'].includes(key)).sort())
   intent.amount = Number(payload.amount).toFixed(2)
   const flightKey = JSON.stringify([userId, operation, intent])
   const active = inFlight.get(client) || new Map()

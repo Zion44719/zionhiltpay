@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 from pydantic import BaseModel, field_validator, ConfigDict, Field, model_validator
 from app.schemas.auth import Pin
 
@@ -20,6 +20,7 @@ class WalletBalanceOut(BaseModel):
 class DepositRequest(BaseModel):
     amount: Money = Field(le=5_000_000)
     narration: str | None = None
+    quote_token: str | None = Field(default=None, max_length=4096)
 
 
 class TransferRequest(BaseModel):
@@ -27,6 +28,7 @@ class TransferRequest(BaseModel):
     amount: Money
     pin: Pin
     narration: str | None = None
+    quote_token: str | None = Field(default=None, max_length=4096)
 
 
 class WithdrawRequest(BaseModel):
@@ -36,6 +38,7 @@ class WithdrawRequest(BaseModel):
     bank_code: str | None = None
     beneficiary_id: uuid.UUID | None = None
     narration: str | None = None
+    quote_token: str | None = Field(default=None, max_length=4096)
 
     @field_validator("bank_account_number")
     @classmethod
@@ -52,6 +55,17 @@ class WithdrawRequest(BaseModel):
         elif not self.bank_account_number or not self.bank_code:
             raise ValueError("A confirmed beneficiary or bank details are required")
         return self
+
+
+class QuoteRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    operation: Literal['deposit', 'transfer', 'withdraw']
+    amount: Money
+    recipient_identifier: str | None = Field(default=None, max_length=255)
+    beneficiary_id: uuid.UUID | None = None
+    bank_account_number: str | None = Field(default=None, pattern=r'^[0-9]{10}$')
+    bank_code: str | None = Field(default=None, pattern=r'^[0-9]{3,10}$')
+    narration: str | None = Field(default=None, max_length=500)
 
 
 class TransactionOut(BaseModel):

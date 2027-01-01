@@ -14,6 +14,15 @@ function fixture() {
   return { values, calls, send, fail: (error) => { failure = error } }
 }
 
+test('refreshing an authorization quote preserves the retry key and stores no quote token', async () => {
+  const f = fixture()
+  f.fail(new Error('timeout'))
+  await assert.rejects(f.send({ amount: 100, pin: '5294', quote_token: 'private-first-quote' }))
+  await assert.rejects(f.send({ amount: 100, pin: '5294', quote_token: 'private-second-quote' }))
+  assert.equal(f.calls[0][2].headers['Idempotency-Key'], f.calls[1][2].headers['Idempotency-Key'])
+  assert.ok(!JSON.stringify([...f.values]).includes('private-first-quote'))
+})
+
 test('network failure retains a key across retries; PIN changes do not change payment intent', async () => {
   const f = fixture()
   f.fail(new Error('connection lost'))

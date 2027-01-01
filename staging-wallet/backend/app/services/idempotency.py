@@ -21,7 +21,7 @@ IdempotencyKey = Annotated[str, Header(alias="Idempotency-Key", min_length=16, m
 
 def request_hash(payload) -> str:
     # PINs are authorization, not payment intent. Never store them or their hash.
-    data = payload.model_dump(mode="json", exclude={"pin"})
+    data = payload.model_dump(mode="json", exclude={"pin", "quote_token"})
     # Preserve fingerprints for pre-Paystack bank-detail requests during an
     # upgrade. An absent new optional field must not invalidate an old retry.
     if data.get("beneficiary_id") is None:

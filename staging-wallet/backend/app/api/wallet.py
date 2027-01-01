@@ -1,5 +1,3 @@
-from decimal import Decimal
-
 from fastapi import APIRouter, Depends, HTTPException, status, Request, Query
 from sqlalchemy import select, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,15 +6,15 @@ from app.core.database import get_db
 from app.core.config import settings
 from app.core.limiter import limiter
 from app.models.user import User
+from app.models.payment import Beneficiary
 from app.models.account import Account, AccountType
 from app.models.transaction import Transaction, TransactionType, TransactionStatus
 from app.services.config import get_platform_config as _get_config
 from app.schemas.wallet import (
     WalletBalanceOut, DepositRequest, TransferRequest, WithdrawRequest,
-    TransactionOut, TransactionListOut,
+    TransactionOut, TransactionListOut, QuoteRequest,
 )
 from app.services.ledger import LedgerService, get_or_create_account, InsufficientFundsError, q2
-from app.services.rewards import compute_fee_split
 from app.services.fraud import evaluate_transaction, persist_flags
 from app.services.payment_gateway import payment_gateway
 from app.services.audit import log_action
@@ -25,8 +23,52 @@ from app.services.payment_postings import fee_entries as _fee_entries
 from app.services.payment_intents import queue_payment, payment_summary
 from app.services.idempotency import (IdempotencyKey, request_hash, replay_existing, begin_request, finish_request)
 from app.api.deps import get_current_user, get_client_ip
+from app.services.payment_quotes import fees_for, issue_quote, validate_quote
 
 router = APIRouter(prefix="/api/wallet", tags=["wallet"])
+
+
+async def transfer_recipient(db, user, identifier):
+    recipient = (await db.execute(select(User).where(or_(
+        User.email == identifier, User.phone_number == identifier)))).scalar_one_or_none()
+    if recipient is None: raise HTTPException(404, 'Recipient not found')
+    if recipient.id == user.id: raise HTTPException(400, 'Cannot transfer to your own account')
+    if recipient.is_frozen or not recipient.is_active:
+        raise HTTPException(400, 'Recipient account cannot receive funds')
+    return recipient
+
+
+@router.post('/quote')
+@limiter.limit(settings.RATE_LIMIT_LOOKUP)
+async def payment_quote(request: Request, payload: QuoteRequest, db: AsyncSession = Depends(get_db),
+                        user: User = Depends(get_current_user)):
+    destination, target = None, None
+    if payload.operation == 'deposit':
+        if payload.amount > 5_000_000: raise HTTPException(422, 'Deposit exceeds the supported amount')
+    elif payload.operation == 'transfer':
+        if not payload.recipient_identifier: raise HTTPException(422, 'Enter a recipient')
+        recipient = await transfer_recipient(db, user, payload.recipient_identifier)
+        target = recipient.id
+        destination = {'name':recipient.full_name,'identifier':payload.recipient_identifier}
+    elif settings.PAYMENT_PROVIDER == 'paystack':
+        if payload.bank_account_number or payload.bank_code:
+            raise HTTPException(422, 'Use a confirmed beneficiary without bank-detail overrides')
+        beneficiary = (await db.execute(select(Beneficiary).where(Beneficiary.id == payload.beneficiary_id,
+            Beneficiary.user_id == user.id, Beneficiary.mode == settings.PAYSTACK_MODE))).scalar_one_or_none()
+        if not beneficiary: raise HTTPException(400, 'Confirm the bank account first')
+        target = beneficiary.id
+        destination = {'name':beneficiary.account_name,'account_last4':beneficiary.account_last4,'bank_code':beneficiary.bank_code}
+    else:
+        if not payload.bank_account_number or not payload.bank_code or payload.beneficiary_id:
+            raise HTTPException(422, 'Enter bank details for the development provider')
+        destination = {'name':'Development bank account','account_last4':payload.bank_account_number[-4:], 'bank_code':payload.bank_code}
+    cfg = await _get_config(db)
+    result = issue_quote(user,payload.operation,payload,fees_for(payload.operation,payload.amount,cfg),target)
+    result['destination'] = destination
+    if payload.operation == 'deposit':
+        result['fee_note'] = 'Wallet funding fee is zero. Any payment-provider charges appear at checkout.'
+    await db.commit()
+    return result
 
 
 def transaction_view(txn, user):
@@ -84,6 +126,7 @@ async def deposit(request: Request, payload: DepositRequest, idempotency_key: Id
     if cached is not None:
         return cached
     amount = q2(payload.amount)
+    validate_quote(user, 'deposit', payload, fees_for('deposit', amount, None))
     ledger = LedgerService(db)
     txn = await ledger.start_transaction(
         type=TransactionType.deposit, initiator_user_id=user.id, amount=amount,
@@ -114,19 +157,11 @@ async def transfer(request: Request, payload: TransferRequest, idempotency_key: 
     record, cached = await _begin_payment(db, request, user, idempotency_key, "transfer", payload, pin=payload.pin)
     if cached is not None:
         return cached
-    recipient = (await db.execute(select(User).where(or_(
-        User.email == payload.recipient_identifier, User.phone_number == payload.recipient_identifier
-    )))).scalar_one_or_none()
-    if recipient is None:
-        raise HTTPException(404, "Recipient not found")
-    if recipient.id == user.id:
-        raise HTTPException(400, "Cannot transfer to your own account")
-    if recipient.is_frozen or not recipient.is_active:
-        raise HTTPException(400, "Recipient account cannot receive funds")
+    recipient = await transfer_recipient(db, user, payload.recipient_identifier)
     amount = q2(payload.amount)
     cfg = await _get_config(db)
-    split = compute_fee_split(amount=amount, fee_rate=cfg.transaction_fee_rate,
-                              reward_rate=cfg.reward_rate, insurance_rate=cfg.insurance_contribution_rate)
+    split = fees_for('transfer', amount, cfg)
+    validate_quote(user, 'transfer', payload, split, recipient.id)
     fraud = await evaluate_transaction(db, user, amount, "transfer")
     ledger = LedgerService(db)
     txn = await ledger.start_transaction(
@@ -166,8 +201,8 @@ async def withdraw(request: Request, payload: WithdrawRequest, idempotency_key: 
         return cached
     amount = q2(payload.amount)
     cfg = await _get_config(db)
-    split = compute_fee_split(amount=amount, fee_rate=Decimal("0"), reward_rate=cfg.reward_rate / 2,
-                              insurance_rate=cfg.insurance_contribution_rate, flat_fee=cfg.withdrawal_fee_flat)
+    split = fees_for('withdraw', amount, cfg)
+    validate_quote(user, 'withdraw', payload, split, payload.beneficiary_id)
     fraud = await evaluate_transaction(db, user, amount, "withdrawal")
     ledger = LedgerService(db)
     txn = await ledger.start_transaction(

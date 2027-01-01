@@ -18,6 +18,7 @@ export const authApi = {
 }
 
 export const walletApi = {
+  quote: (payload) => api.post('/api/wallet/quote', payload),
   balance: () => api.get('/api/wallet/balance'),
   deposit: (payload) => payment('deposit', payload),
   transfer: (payload) => payment('transfer', payload),

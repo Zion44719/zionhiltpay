@@ -41,8 +41,10 @@ export default function PaymentStatus({ initial, operation, onNew }) {
   return <div className="max-w-md mx-auto px-4 py-12">
     <h1 className="font-display text-2xl text-white mb-3">{labels[state] || 'Checking payment'}</h1>
     <p className="text-slate-300 mb-2">{payment.amount && formatNaira(payment.amount)}</p>
+    {payment.amount != null && <p className="text-sm text-slate-400 mb-3">Fee: {formatNaira(payment.fee_amount)} · {kind === 'deposit' ? 'Wallet credit' : 'Total wallet debit'}: {formatNaira(Number(payment.amount) + (kind === 'deposit' ? 0 : Number(payment.fee_amount || 0)))}</p>}
     <p className="text-slate-500 text-xs font-mono break-all mb-6">{payment.reference}</p>
     <Alert type="error">{error}</Alert>
+    {!terminal.includes(state) && <p className="text-sm text-slate-400 mb-5">You can return to Dashboard or History and reopen Payment details. Leaving this page does not cancel or undo this payment.</p>}
     {!terminal.includes(state) && kind === 'withdraw' && <p className="text-sm text-slate-400 mb-5">Funds are reserved while we confirm the outcome. You can leave this page and check again from your history.</p>}
     {state === 'failed' && <p className="text-sm text-slate-400 mb-5">This payment did not complete. Any withdrawal reservation has been released.</p>}
     {state === 'blocked' && <p className="text-sm text-slate-400 mb-5">Bank withdrawals are unavailable while our payment provider approves payouts. Contact support to review this withdrawal and release eligible reserved funds.</p>}
